@@ -91,10 +91,9 @@ gradle.projectsEvaluated {
 
 tasks.register("publishAllToMavenCentral") {
     group = "publishing"
-    description = "Publish sdk, core, and crash-reporter to Maven Central (requires credentials + signing)."
+    description = "Publish sdk and core to Maven Central (requires credentials + signing)."
     dependsOn(
         ":core:publishReleasePublicationToMavenCentralRepository",
-        ":crash-reporter:publishReleasePublicationToMavenCentralRepository",
         ":sdk:publishReleasePublicationToMavenCentralRepository",
     )
     finalizedBy("transferMavenCentralStagingToPortal")

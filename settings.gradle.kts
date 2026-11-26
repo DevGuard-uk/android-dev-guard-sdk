@@ -16,5 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "android-dev-guard-sdk"
 include(":core")
-include(":crash-reporter")
 include(":sdk")
+// Capture plugin: Maven Central io.github.arsarsars1:android-crash-reporter (see :sdk deps).

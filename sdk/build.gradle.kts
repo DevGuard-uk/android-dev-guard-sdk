@@ -36,7 +36,7 @@ android {
 
 dependencies {
     implementation(project(":core"))
-    implementation(project(":crash-reporter"))
+    implementation("io.github.arsarsars1:android-crash-reporter:1.0.0")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
