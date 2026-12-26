@@ -1,8 +1,75 @@
 #include <jni.h>
+#include <cstring>
+#include <string>
+#include <vector>
 #include "devguard_core.h"
 
+static const char B64[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static std::string base64Encode(const char* data, size_t len) {
+    std::string out;
+    out.reserve(((len + 2) / 3) * 4);
+    for (size_t i = 0; i < len; i += 3) {
+        const unsigned a = static_cast<unsigned char>(data[i]);
+        const unsigned b = (i + 1 < len) ? static_cast<unsigned char>(data[i + 1]) : 0;
+        const unsigned c = (i + 2 < len) ? static_cast<unsigned char>(data[i + 2]) : 0;
+        out.push_back(B64[a >> 2]);
+        out.push_back(B64[((a & 0x03) << 4) | (b >> 4)]);
+        out.push_back((i + 1 < len) ? B64[((b & 0x0f) << 2) | (c >> 6)] : '=');
+        out.push_back((i + 2 < len) ? B64[c & 0x3f] : '=');
+    }
+    return out;
+}
+
+static bool base64Decode(const char* input, std::vector<char>& out) {
+    auto val = [](char c) -> int {
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+        if (c >= '0' && c <= '9') return c - '0' + 52;
+        if (c == '+') return 62;
+        if (c == '/') return 63;
+        if (c == '=') return -2;
+        return -1;
+    };
+
+    out.clear();
+    int quad[4];
+    int qi = 0;
+    for (const char* p = input; *p; ++p) {
+        const int v = val(*p);
+        if (v == -1) continue;
+        if (v == -2) {
+            quad[qi++] = 0;
+        } else {
+            quad[qi++] = v;
+        }
+        if (qi == 4) {
+            out.push_back(static_cast<char>((quad[0] << 2) | (quad[1] >> 4)));
+            if (*(p - 1) != '=' && *(p) != '=') {
+                out.push_back(static_cast<char>(((quad[1] & 0x0f) << 4) | (quad[2] >> 2)));
+            }
+            if (*(p) != '=') {
+                out.push_back(static_cast<char>(((quad[2] & 0x03) << 6) | quad[3]));
+            }
+            qi = 0;
+        }
+    }
+    return !out.empty() || (input && input[0] == '\0');
+}
+
+static void tokenScramble(const char* input, char* output, size_t len) {
+    static const uint8_t TM[] = {
+        0xF1, 0x3A, 0xC7, 0x82, 0x5E, 0xD9, 0x44, 0xAB,
+        0x67, 0x1D, 0xB8, 0x93, 0x4F, 0xE6, 0x2C, 0x70
+    };
+    for (size_t i = 0; i < len; i++) {
+        output[i] = static_cast<char>(static_cast<uint8_t>(input[i]) ^ TM[i % 16]);
+    }
+}
+
 extern "C" JNIEXPORT jstring JNICALL
-Java_io_devguard_core_NativeBridge_generateSignatureNative(
+Java_uk_devguard_core_NativeBridge_generateSignatureNative(
         JNIEnv* env,
         jobject,
         jstring projectId,
@@ -15,7 +82,7 @@ Java_io_devguard_core_NativeBridge_generateSignatureNative(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_io_devguard_core_NativeBridge_verifyResponseNative(
+Java_uk_devguard_core_NativeBridge_verifyResponseNative(
         JNIEnv* env,
         jobject,
         jstring responseBody,
@@ -29,31 +96,50 @@ Java_io_devguard_core_NativeBridge_verifyResponseNative(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_io_devguard_core_NativeBridge_secureSaveTokenNative(
+Java_uk_devguard_core_NativeBridge_secureSaveTokenNative(
         JNIEnv* env,
         jobject,
         jstring token) {
     const char* token_c = env->GetStringUTFChars(token, 0);
+    const size_t len = strlen(token_c);
     char output[512];
-    dg_s3(token_c, output);
+    if (len >= sizeof(output)) {
+        env->ReleaseStringUTFChars(token, token_c);
+        return env->NewStringUTF("");
+    }
+    tokenScramble(token_c, output, len);
     env->ReleaseStringUTFChars(token, token_c);
-    return env->NewStringUTF(output);
+    const std::string encoded = base64Encode(output, len);
+    return env->NewStringUTF(encoded.c_str());
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_io_devguard_core_NativeBridge_secureGetTokenNative(
+Java_uk_devguard_core_NativeBridge_secureGetTokenNative(
         JNIEnv* env,
         jobject,
         jstring scrambled) {
     const char* scrambled_c = env->GetStringUTFChars(scrambled, 0);
+    std::vector<char> decoded;
     char output[512];
+
+    if (base64Decode(scrambled_c, decoded) && !decoded.empty()) {
+        if (decoded.size() >= sizeof(output)) {
+            env->ReleaseStringUTFChars(scrambled, scrambled_c);
+            return env->NewStringUTF("");
+        }
+        tokenScramble(decoded.data(), output, decoded.size());
+        output[decoded.size()] = '\0';
+        env->ReleaseStringUTFChars(scrambled, scrambled_c);
+        return env->NewStringUTF(output);
+    }
+
     dg_g4(scrambled_c, output);
     env->ReleaseStringUTFChars(scrambled, scrambled_c);
     return env->NewStringUTF(output);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_io_devguard_core_NativeBridge_hashSha256Native(
+Java_uk_devguard_core_NativeBridge_hashSha256Native(
         JNIEnv* env,
         jobject,
         jstring input) {
@@ -65,7 +151,7 @@ Java_io_devguard_core_NativeBridge_hashSha256Native(
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_io_devguard_core_NativeBridge_xorTransformNative(
+Java_uk_devguard_core_NativeBridge_xorTransformNative(
         JNIEnv* env,
         jobject,
         jbyteArray input,
@@ -90,7 +176,7 @@ Java_io_devguard_core_NativeBridge_xorTransformNative(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_io_devguard_core_NativeBridge_evaluatePolicyNative(
+Java_uk_devguard_core_NativeBridge_evaluatePolicyNative(
         JNIEnv* env,
         jobject,
         jint blockEmulators,
@@ -100,19 +186,19 @@ Java_io_devguard_core_NativeBridge_evaluatePolicyNative(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_io_devguard_core_NativeBridge_getTotalRamMbNative(JNIEnv*, jobject) {
+Java_uk_devguard_core_NativeBridge_getTotalRamMbNative(JNIEnv*, jobject) {
     return dg_r8();
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_io_devguard_core_NativeBridge_defaultStatusUrlNative(JNIEnv* env, jobject) {
+Java_uk_devguard_core_NativeBridge_defaultStatusUrlNative(JNIEnv* env, jobject) {
     char output[128];
     dg_u1(output);
     return env->NewStringUTF(output);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_io_devguard_core_NativeBridge_isAllowedStatusUrlNative(
+Java_uk_devguard_core_NativeBridge_isAllowedStatusUrlNative(
         JNIEnv* env,
         jobject,
         jstring url) {

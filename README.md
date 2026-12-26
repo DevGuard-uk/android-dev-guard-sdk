@@ -52,7 +52,7 @@ repositories {
 }
 
 dependencies {
-    implementation("uk.devguard:android-sdk:1.0.2")
+    implementation("uk.devguard:android-sdk:1.0.4")
 }
 ```
 

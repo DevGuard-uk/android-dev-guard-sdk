@@ -6,7 +6,7 @@ plugins {
 }
 
 group = rootProject.findProperty("GROUP")?.toString() ?: "uk.devguard"
-val releaseVersion = rootProject.findProperty("VERSION_NAME")?.toString() ?: "1.0.3"
+val releaseVersion = rootProject.findProperty("VERSION_NAME")?.toString() ?: "1.0.4"
 version = releaseVersion
 
 android {

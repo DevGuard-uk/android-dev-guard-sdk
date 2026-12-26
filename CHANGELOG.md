@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.4] - 2026-12-26
+
+### Fixed
+- **Remote wipe** now runs exactly once each time you trigger it. In earlier versions a wipe could be ignored, or could repeat every time the app contacted the server.
+
+### Changed
+- `GuardResponse.wipeNonce` is now a `Long?` (was `Int?`). Update your code only if you read this field.
+
+### Before you update
+- If you triggered a remote wipe in the past and a phone ignored it, that phone runs the wipe **once** after your app updates to this version. The wipe clears the DevGuard data stored on the phone: saved license response, logs, and the user details set with `setDeviceUser`.
+
 ## [1.0.3] - 2026-11-26
 
 ### Added
